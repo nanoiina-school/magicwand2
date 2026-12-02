@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ภารกิจ: พาสัตว์เลี้ยงไปเที่ยว! (Magic Wand Tool)</title>
+    <!-- โหลด Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- โหลดฟอนต์ Kanit จาก Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+    <!-- โหลด Confetti สำหรับฉลองเมื่อส่งงานสำเร็จ -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Kanit', 'sans-serif'],
+                    },
+                    colors: {
+                        pastelPink: '#FF8FAB',
+                        pastelBlue: '#8ECAE6',
+                        pastelYellow: '#FFB703',
+                        pastelPurple: '#B5179E',
+                        pastelMint: '#52B788',
+                        creamBg: '#FFFDF7'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Kanit', sans-serif;
+            background-color: #FFFDF7;
+            background-image: radial-gradient(#FFD166 1px, transparent 1px), radial-gradient(#8ECAE6 1px, #FFFDF7 1px);
+            background-size: 40px 40px;
+            background-position: 0 0, 20px 20px;
+        }
+
+        /* ลายตารางหมากรุกสำหรับพื้นหลังโปร่งใส (Transparent Grid) */
+        .checkerboard {
+            background-color: #ffffff;
+            background-image: 
+                linear-gradient(45deg, #e5e7eb 25%, transparent 25%), 
+                linear-gradient(-45deg, #e5e7eb 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, #e5e7eb 75%), 
+                linear-gradient(-45deg, transparent 75%, #e5e7eb 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        }
+
+        /* เอฟเฟกต์เส้นประเคลื่อนไหว (Marching Ants) จำลอง Selection */
+        @keyframes marchingAnts {
+            0% { background-position: 0 0, 0 100%, 0 0, 100% 0; }
+            100% { background-position: 20px 0, -20px 100%, 0 -20px, 0 20px; }
+        }
+
+        .marching-ants {
+            background-image: 
+                linear-gradient(90deg, #000 50%, #fff 50%), 
+                linear-gradient(90deg, #000 50%, #fff 50%), 
+                linear-gradient(0deg, #000 50%, #fff 50%), 
+                linear-gradient(0deg, #000 50%, #fff 50%);
+            background-repeat: repeat-x, repeat-x, repeat-y, repeat-y;
+            background-size: 10px 2px, 10px 2px, 2px 10px, 2px 10px;
+            animation: marchingAnts 0.8s infinite linear;
+        }
+
+        /* เคอร์เซอร์คฑาวิเศษ */
+        .wand-cursor {
+            cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 24 24'><text y='20' font-size='20'>🪄</text></svg>") 4 4, pointer;
+        }
+
+        /* แอนิเมชันลอยตัวเบาๆ */
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-6px); }
+        }
+        .animate-float {
+            animation: float 3s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="text-slate-700 min-h-screen pb-12 selection:bg-pink-200 selection:text-pink-900">
+
+    <!-- แถบเมนูด้านบนสำหรับครูผู้สอน (ซ่อนปุ่มตั้งค่า Google Sheet ไว้มุมขวา) -->
+    <nav class="bg-white/90 backdrop-blur-md sticky top-0 z-40 border-b-2 border-amber-200 shadow-sm">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <span class="text-2xl animate-bounce">🪄</span>
+                <div>
+                    <span class="text-xs font-semibold uppercase tracking-wider text-pink-500 block">วิชาการสร้างงานกราฟฟิก (ว22212) • ม.2</span>
+                    <h1 class="text-base sm:text-lg font-bold text-slate-800 leading-tight">แบบฝึกปฏิบัติการ: Magic Wand Tool</h1>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <!-- ตัวแสดงคะแนนสด -->
+                <div class="bg-amber-100 border border-amber-300 px-3 py-1.5 rounded-full flex items-center gap-1.5 shadow-inner">
+                    <span class="text-sm font-medium text-amber-800">คะแนนสะสม:</span>
+                    <span id="live-score" class="text-lg font-bold text-amber-600">0</span>
+                    <span class="text-xs text-amber-700">/ 10</span>
+                </div>
+                <!-- ปุ่มสำหรับครูเพื่อดูโค้ด Google Apps Script และตั้งค่า URL -->
+                <button onclick="openTeacherModal()" class="bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs sm:text-sm font-medium px-3 py-2 rounded-full transition flex items-center gap-1.5 border border-slate-300" title="ตั้งค่าการเชื่อมต่อ Google Sheet และคัดลอก GS Code">
+                    <span>⚙️</span>
+                    <span class="hidden sm:inline">ตั้งค่า Sheet / โค้ดครู</span>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- คอนเทนเนอร์หลัก -->
+    <main class="max-w-4xl mx-auto px-4 pt-6 space-y-8">
+
+        <!-- 1. แบนเนอร์หัวข้อภารกิจ -->
+        <header class="bg-gradient-to-r from-pink-400 via-purple-400 to-indigo-400 rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden border-4 border-white">
+            <div class="relative z-10 flex flex-col md:flex-row items-center gap-6">
+                <div class="bg-white/20 backdrop-blur-sm p-4 rounded-2xl border border-white/40 text-center shrink-0 animate-float">
+                    <div class="text-5xl sm:text-6xl mb-1">🐶✈️🏝️</div>
+                    <span class="inline-block bg-amber-300 text-amber-950 text-xs font-bold px-3 py-1 rounded-full shadow">Mini Project</span>
+                </div>
+                <div class="text-center md:text-left space-y-2">
+                    <div class="inline-flex items-center gap-2 bg-white/25 px-3 py-1 rounded-full text-sm font-medium">
+                        <span>✨ ภารกิจลับนักออกแบบกราฟิก</span>
+                    </div>
+                    <h2 class="text-2xl sm:text-4xl font-extrabold tracking-tight drop-shadow-sm">
+                        "พาสัตว์เลี้ยงไปเที่ยว!"
+                    </h2>
+                    <p class="text-white/95 text-sm sm:text-base font-light leading-relaxed">
+                        สวมบทบาทเป็นนักออกแบบกราฟิก ใช้วิชา <strong>"คฑาวิเศษ" (Magic Wand Tool)</strong> เสกพื้นหลังเดิมของสัตว์เลี้ยงแสนรักให้หายไป แล้วพาสัตว์เลี้ยงตัวโปรดวาร์ปไปเที่ยวในสถานที่ใหม่สุดประทับใจ!
+                    </p>
+                </div>
+            </div>
+            <!-- วงกลมตกแต่งพื้นหลัง -->
+            <div class="w-40 h-40 bg-white/10 rounded-full absolute -top-10 -right-10 pointer-events-none"></div>
+            <div class="w-28 h-28 bg-yellow-300/20 rounded-full absolute -bottom-8 left-10 pointer-events-none"></div>
+        </header>
+
+        <!-- 2. ข้อมูลผู้ปฏิบัติภารกิจ -->
+        <section class="bg-white rounded-3xl p-6 shadow-md border-2 border-sky-200">
+            <div class="flex items-center gap-2 mb-4">
+                <span class="bg-sky-100 text-sky-600 p-2 rounded-xl text-xl">🪪</span>
+                <h3 class="text-lg sm:text-xl font-bold text-slate-800">ข้อมูลนักออกแบบกราฟิก</h3>
+                <span class="text-xs text-rose-500 font-medium ml-auto">* จำเป็นต้องกรอก</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-4">
+                <div class="sm:col-span-6">
+                    <label for="student-name" class="block text-sm font-medium text-slate-600 mb-1">ชื่อ - นามสกุล</label>
+                    <input type="text" id="student-name" placeholder="เช่น ด.ช.ต้นกล้า รักเรียน" class="w-full px-4 py-2.5 rounded-xl border-2 border-slate-200 focus:border-sky-400 focus:outline-none transition bg-slate-50 focus:bg-white">
+                </div>
+                <div class="sm:col-span-3">
+                    <label for="student-class" class="block text-sm font-medium text-slate-600 mb-1">ชั้นมัธยมศึกษาปีที่</label>
+                    <select id="student-class" class="w-full px-4 py-2.5 rounded-xl border-2 border-slate-200 focus:border-sky-400 focus:outline-none transition bg-slate-50 focus:bg-white">
+                        <option value="">-- เลือกห้อง --</option>
+                        <option value="ม.2/1">ม.2/1</option>
+                        <option value="ม.2/2">ม.2/2</option>
+                        <option value="ม.2/3">ม.2/3</option>
+                        <option value="ม.2/4">ม.2/4</option>
+                        <option value="ม.2/5">ม.2/5</option>
+                        <option value="ม.2/6">ม.2/6</option>
+                        <option value="ม.2/7">ม.2/7</option>
+                        <option value="ม.2/8">ม.2/8</option>
+                    </select>
+                </div>
+                <div class="sm:col-span-3">
+                    <label for="student-number" class="block text-sm font-medium text-slate-600 mb-1">เลขที่</label>
+                    <input type="number" id="student-number" min="1" max="60" placeholder="เช่น 5" class="w-full px-4 py-2.5 rounded-xl border-2 border-slate-200 focus:border-sky-400 focus:outline-none transition bg-slate-50 focus:bg-white">
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. โซนจำลองการปฏิบัติงานจริง (Interactive Magic Wand Studio) -->
+        <section class="bg-white rounded-3xl p-6 shadow-md border-2 border-purple-200">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div class="flex items-center gap-2">
+                    <span class="bg-purple-100 text-purple-600 p-2 rounded-xl text-xl">🎨</span>
+                    <div>
+                        <h3 class="text-lg sm:text-xl font-bold text-slate-800">ด่านที่ 1: ห้องทดลองร่ายเวทมนตร์ (4 คะแนน)</h3>
+                        <p class="text-xs sm:text-sm text-slate-500">ฝึกใช้คฑาวิเศษลบพื้นหลัง และพาสัตว์เลี้ยงวาร์ปไปเที่ยวกันเลย!</p>
+                    </div>
+                </div>
+                <span id="studio-badge" class="bg-slate-100 text-slate-500 text-xs font-bold px-3 py-1 rounded-full">ยังไม่สำเร็จ (0/4 คะแนน)</span>
+            </div>
+
+            <!-- แถบเครื่องมือจำลอง (Photoshop/Photopea Style Toolbar) -->
+            <div class="bg-slate-800 text-white p-3 rounded-2xl mb-4 flex flex-wrap items-center justify-between gap-3 shadow-inner">
+                <!-- เลือกสัตว์เลี้ยง -->
+                <div class="flex items-center gap-2">
+                    <span class="text-xs text-slate-300">1. สัตว์เลี้ยง:</span>
+                    <div class="flex gap-1.5" id="pet-selector">
+                        <button type="button" onclick="selectPet('dog')" data-pet="dog" class="pet-btn bg-pink-500 text-white px-2.5 py-1 rounded-lg text-sm font-medium transition ring-2 ring-white">🐶 น้องหมา</button>
+                        <button type="button" onclick="selectPet('cat')" data-pet="cat" class="pet-btn bg-slate-700 hover:bg-slate-600 text-slate-200 px-2.5 py-1 rounded-lg text-sm font-medium transition">🐱 น้องแมว</button>
+                        <button type="button" onclick="selectPet('bunny')" data-pet="bunny" class="pet-btn bg-slate-700 hover:bg-slate-600 text-slate-200 px-2.5 py-1 rounded-lg text-sm font-medium transition">🐰 น้องกระต่าย</button>
+                    </div>
+                </div>
+
+                <!-- ปุ่มเครื่องมือ Magic Wand & Delete -->
+                <div class="flex items-center gap-2">
+                    <button type="button" id="btn-wand" onclick="activateWand()" class="bg-amber-400 hover:bg-amber-300 text-slate-900 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow transition">
+                        <span>🪄</span> Magic Wand (W)
+                    </button>
+                    <button type="button" id="btn-delete" onclick="deleteBackground()" disabled class="bg-rose-500 disabled:bg-slate-600 disabled:text-slate-400 hover:bg-rose-400 text-white px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow transition">
+                        <span>🗑️</span> กด Delete ลบพื้นหลัง
+                    </button>
+                </div>
+
+                <!-- ปรับค่า Tolerance -->
+                <div class="flex items-center gap-2 bg-slate-700/80 px-3 py-1 rounded-xl">
+                    <label for="tolerance-slider" class="text-xs text-amber-300 font-medium">Tolerance:</label>
+                    <input type="range" id="tolerance-slider" min="5" max="80" value="32" oninput="updateTolerance(this.value)" class="w-20 sm:w-24 accent-amber-400 cursor-pointer">
+                    <span id="tolerance-val" class="text-xs font-bold w-6 text-right">32</span>
+                </div>
+            </div>
+
+            <!-- พื้นที่ทำงาน Canvas จำลอง -->
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+                <!-- หน้าต่างภาพสัตว์เลี้ยง -->
+                <div class="md:col-span-7">
+                    <div id="studio-canvas" onclick="clickCanvasBackground()" class="relative w-full h-64 sm:h-72 rounded-2xl overflow-hidden border-4 border-slate-300 shadow-inner transition-all duration-300 flex items-center justify-center select-none bg-sky-200">
+                        
+                        <!-- ป้ายสถานะแนะนำบน Canvas -->
+                        <div id="canvas-guide" class="absolute top-3 left-3 right-3 bg-white/90 backdrop-blur-sm px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium text-slate-700 shadow flex items-center justify-between z-20">
+                            <span id="guide-text">👉 ขั้นที่ 1: คลิกปุ่ม <strong>Magic Wand (W)</strong> ด้านบน</span>
+                            <button type="button" onclick="resetStudio(event)" class="text-xs text-purple-600 hover:underline ml-2 shrink-0">เริ่มใหม่</button>
+                        </div>
+
+                        <!-- ฉากหลังสถานที่ท่องเที่ยว (จะโผล่มาเมื่อเลือกสถานที่) -->
+                        <div id="destination-bg" class="absolute inset-0 transition-opacity duration-500 opacity-0 pointer-events-none"></div>
+
+                        <!-- เส้นประ Selection จำลองตอนคลิกพื้นหลัง -->
+                        <div id="selection-border" class="hidden absolute inset-2 marching-ants pointer-events-none z-10 rounded-xl"></div>
+
+                        <!-- ตัวละครสัตว์เลี้ยง (SVG น่ารักๆ ปรับขนาดได้) -->
+                        <div id="pet-container" class="relative z-10 transition-transform duration-200 flex flex-col items-center justify-center pointer-events-none" style="transform: scale(1);">
+                            <div id="pet-svg-box" class="w-36 h-36 sm:w-44 sm:h-44 drop-shadow-lg"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- แผงควบคุมการวาร์ปและปรับขนาด (Step 3) -->
+                <div class="md:col-span-5 bg-purple-50/70 p-4 rounded-2xl border border-purple-200 space-y-4">
+                    <div>
+                        <span class="text-xs font-bold text-purple-700 uppercase tracking-wider block mb-2">2. พาสัตว์เลี้ยงวาร์ปไปเที่ยว (เลือกฉากหลัง)</span>
+                        <div class="grid grid-cols-2 gap-2" id="bg-selector">
+                            <button type="button" onclick="selectDestination('beach')" disabled class="dest-btn bg-white disabled:opacity-50 hover:bg-amber-50 border-2 border-slate-200 p-2 rounded-xl text-xs font-medium text-slate-700 flex items-center gap-1.5 transition">
+                                <span>🏖️</span> ชายหาดแสนสุข
+                            </button>
+                            <button type="button" onclick="selectDestination('mountain')" disabled class="dest-btn bg-white disabled:opacity-50 hover:bg-emerald-50 border-2 border-slate-200 p-2 rounded-xl text-xs font-medium text-slate-700 flex items-center gap-1.5 transition">
+                                <span>⛰️</span> ภูเขาแคมป์ปิ้ง
+                            </button>
+                            <button type="button" onclick="selectDestination('park')" disabled class="dest-btn bg-white disabled:opacity-50 hover:bg-pink-50 border-2 border-slate-200 p-2 rounded-xl text-xs font-medium text-slate-700 flex items-center gap-1.5 transition">
+                                <span>🎡</span> สวนสนุกหรรษา
+                            </button>
+                            <button type="button" onclick="selectDestination('space')" disabled class="dest-btn bg-white disabled:opacity-50 hover:bg-indigo-50 border-2 border-slate-200 p-2 rounded-xl text-xs font-medium text-slate-700 flex items-center gap-1.5 transition">
+                                <span>🚀</span> ตะลุยอวกาศ
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- จำลองคำสั่ง Ctrl + T (Free Transform) -->
+                    <div class="pt-2 border-t border-purple-200">
+                        <div class="flex justify-between items-center mb-1">
+                            <span class="text-xs font-bold text-purple-700">3. ปรับขนาดให้สมจริง (Ctrl + T)</span>
+                            <span id="scale-label" class="text-xs font-bold text-purple-600">100%</span>
+                        </div>
+                        <input type="range" id="pet-scale-slider" min="50" max="135" value="100" disabled oninput="scalePet(this.value)" class="w-full accent-purple-600 cursor-pointer disabled:opacity-40">
+                        <p class="text-[11px] text-slate-500 mt-1">* ลบพื้นหลังให้เสร็จก่อน จึงจะวาร์ปและปรับขนาดได้นะ!</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. แบบทดสอบทบทวนความรู้จากใบงาน (Interactive Quiz) -->
+        <section class="bg-white rounded-3xl p-6 shadow-md border-2 border-amber-200 space-y-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 pb-4">
+                <div class="flex items-center gap-2">
+                    <span class="bg-amber-100 text-amber-600 p-2 rounded-xl text-xl">🧠</span>
+                    <div>
+                        <h3 class="text-lg sm:text-xl font-bold text-slate-800">ด่านที่ 2: ทดสอบความเข้าใจภารกิจ (6 คะแนน)</h3>
+                        <p class="text-xs sm:text-sm text-slate-500">เลือกคำตอบที่ถูกต้องที่สุดจากขั้นตอนการปฏิบัติภารกิจ</p>
+                    </div>
+                </div>
+                <span id="quiz-badge" class="bg-amber-100 text-amber-700 text-xs font-bold px-3 py-1 rounded-full">คะแนนส่วนนี้: 0 / 6</span>
+            </div>
+
+            <!-- คำถามที่ 1 -->
+            <div class="space-y-2.5" id="q1-box">
+                <p class="font-semibold text-slate-800 text-sm sm:text-base">1. ปุ่มลัด (Shortcut) บนคีย์บอร์ดสำหรับเรียกใช้เครื่องมือ Magic Wand Tool คือปุ่มใด?</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q1" value="wrong1" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ก. ปุ่ม M (Marquee Tool)</span>
+                    </label>
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q1" value="correct" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ข. ปุ่ม W (Magic Wand Tool)</span>
+                    </label>
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q1" value="wrong2" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ค. ปุ่ม T (Type Tool)</span>
+                    </label>
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q1" value="wrong3" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ง. ปุ่ม E (Eraser Tool)</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- คำถามที่ 2 -->
+            <div class="space-y-2.5" id="q2-box">
+                <p class="font-semibold text-slate-800 text-sm sm:text-base">2. หากใช้ Magic Wand คลิกแล้วลบพื้นหลังออกไม่หมด ควรทำอย่างไร?</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q2" value="correct" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ก. ปรับค่า Tolerance หรือกด Shift ค้างไว้แล้วคลิกเพิ่ม</span>
+                    </label>
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q2" value="wrong1" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ข. กดปุ่ม Alt + F4 เพื่อรีเฟรชสีพื้นหลัง</span>
+                    </label>
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q2" value="wrong2" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ค. ใช้ถังสีเททับพื้นหลังเดิมทั้งหมด</span>
+                    </label>
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q2" value="wrong3" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ง. ปิดโปรแกรมแล้วเปิดไฟล์ใหม่</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- คำถามที่ 3 -->
+            <div class="space-y-2.5" id="q3-box">
+                <p class="font-semibold text-slate-800 text-sm sm:text-base">3. คำสั่งคีย์ลัดสำหรับ "ย่อ-ขยาย" และปรับขนาดสัตว์เลี้ยงให้สมจริงบนฉากหลังใหม่คือข้อใด?</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q3" value="wrong1" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ก. Ctrl + C</span>
+                    </label>
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q3" value="wrong2" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ข. Ctrl + Z</span>
+                    </label>
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q3" value="correct" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ค. Ctrl + T (Free Transform)</span>
+                    </label>
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q3" value="wrong3" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ง. Ctrl + S</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- คำถามที่ 4 -->
+            <div class="space-y-2.5" id="q4-box">
+                <p class="font-semibold text-slate-800 text-sm sm:text-base">4. รูปแบบการตั้งชื่อไฟล์งานที่ถูกต้องตามกติกาของภารกิจคือข้อใด?</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q4" value="wrong1" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ก. ต้นกล้า_ม2.psd</span>
+                    </label>
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q4" value="correct" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ข. 05_ต้นกล้า.jpg หรือ .png</span>
+                    </label>
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q4" value="wrong2" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ค. mypet_05.doc</span>
+                    </label>
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q4" value="wrong3" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ง. ภารกิจพาสัตว์เลี้ยงไปเที่ยว.gif</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- คำถามที่ 5 -->
+            <div class="space-y-2.5" id="q5-box">
+                <p class="font-semibold text-slate-800 text-sm sm:text-base">5. ภาพสัตว์เลี้ยงแบบใดที่เหมาะกับการใช้เครื่องมือ Magic Wand Tool มากที่สุด?</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q5" value="correct" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ก. ภาพสัตว์เลี้ยงที่มีพื้นหลังสีเรียบหรือสีโทนเดียวกัน</span>
+                    </label>
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q5" value="wrong1" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ข. ภาพสัตว์เลี้ยงในป่าที่มีใบไม้หลากสีซับซ้อน</span>
+                    </label>
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q5" value="wrong2" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ค. ภาพขาวดำที่เบลอทั้งภาพ</span>
+                    </label>
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q5" value="wrong3" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ง. ภาพที่มีสีพื้นหลังเหมือนสีขนของสัตว์เลี้ยงเป๊ะ</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- คำถามที่ 6 -->
+            <div class="space-y-2.5" id="q6-box">
+                <p class="font-semibold text-slate-800 text-sm sm:text-base">6. หน้าที่หลักของเครื่องมือ Magic Wand Tool คืออะไร?</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q6" value="wrong1" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ก. วาดเส้นตรงและรูปทรงเรขาคณิต</span>
+                    </label>
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q6" value="wrong2" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ข. พิมพ์ข้อความลงบนภาพ</span>
+                    </label>
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q6" value="correct" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ค. เลือกพื้นที่ (Selection) ที่มีค่าสีใกล้เคียงกันอย่างรวดเร็ว</span>
+                    </label>
+                    <label class="quiz-option flex items-center gap-3 p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                        <input type="radio" name="q6" value="wrong3" onchange="calculateScore()" class="w-4 h-4 accent-amber-500">
+                        <span class="text-sm">ง. ปรับความสว่างของหน้าจอคอมพิวเตอร์</span>
+                    </label>
+                </div>
+            </div>
+        </section>
+
+        <!-- 5. รายการตรวจสอบก่อนส่งงาน (Checklist) และบันทึกการค้นพบ -->
+        <section class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- Checklist -->
+            <div class="bg-white rounded-3xl p-6 shadow-md border-2 border-emerald-200 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center gap-2 mb-4">
+                        <span class="bg-emerald-100 text-emerald-600 p-2 rounded-xl text-xl">✅</span>
+                        <h3 class="text-lg font-bold text-slate-800">รายการตรวจสอบก่อนส่งงาน</h3>
+                    </div>
+                    <p class="text-xs text-slate-500 mb-3">สำรวจผลงานจริงของตนเอง แล้วติ๊กเครื่องหมาย ✓ ให้ครบทั้ง 3 ข้อ</p>
+                    <div class="space-y-3">
+                        <label class="flex items-start gap-3 p-3 rounded-2xl bg-emerald-50/60 border border-emerald-200 cursor-pointer hover:bg-emerald-50 transition">
+                            <input type="checkbox" id="chk-1" class="mt-1 w-5 h-5 accent-emerald-600 rounded">
+                            <span class="text-sm text-slate-700">ลบสีพื้นหลังเดิมของสัตว์เลี้ยงออกจนหมด ไม่มีขอบขาวหรือสีพื้นหลังติดค้าง</span>
+                        </label>
+                        <label class="flex items-start gap-3 p-3 rounded-2xl bg-emerald-50/60 border border-emerald-200 cursor-pointer hover:bg-emerald-50 transition">
+                            <input type="checkbox" id="chk-2" class="mt-1 w-5 h-5 accent-emerald-600 rounded">
+                            <span class="text-sm text-slate-700">นำสัตว์เลี้ยงไปวางบนฉากหลังใหม่ได้สัดส่วนพอดี ไม่เล็กหรือใหญ่จนเกินไป</span>
+                        </label>
+                        <label class="flex items-start gap-3 p-3 rounded-2xl bg-emerald-50/60 border border-emerald-200 cursor-pointer hover:bg-emerald-50 transition">
+                            <input type="checkbox" id="chk-3" class="mt-1 w-5 h-5 accent-emerald-600 rounded">
+                            <span class="text-sm text-slate-700">บันทึกไฟล์เป็นนามสกุล .JPG หรือ .PNG และตั้งชื่อไฟล์ถูกต้องตามที่กำหนด</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- บันทึกการค้นพบหลังทำภารกิจ -->
+            <div class="bg-white rounded-3xl p-6 shadow-md border-2 border-pink-200 space-y-4">
+                <div class="flex items-center gap-2">
+                    <span class="bg-pink-100 text-pink-600 p-2 rounded-xl text-xl">📝</span>
+                    <h3 class="text-lg font-bold text-slate-800">บันทึกการค้นพบหลังทำภารกิจ</h3>
+                </div>
+                <div>
+                    <label for="ans-tolerance" class="block text-sm font-medium text-slate-700 mb-1">
+                        1. ในการลบพื้นหลังภาพสัตว์เลี้ยงของนักเรียน นักเรียนปรับค่า Tolerance เป็นตัวเลขเท่าใด?
+                    </label>
+                    <input type="text" id="ans-tolerance" placeholder="เช่น 32 หรือ 45" class="w-full px-4 py-2 rounded-xl border-2 border-slate-200 focus:border-pink-400 focus:outline-none text-sm bg-slate-50 focus:bg-white">
+                </div>
+                <div>
+                    <label for="ans-function" class="block text-sm font-medium text-slate-700 mb-1">
+                        2. จงบอกหน้าที่ของเครื่องมือ Magic Wand Tool ตามความเข้าใจของนักเรียน
+                    </label>
+                    <textarea id="ans-function" rows="3" placeholder="เขียนอธิบายสั้นๆ เช่น ใช้คลิกเลือกพื้นที่ที่มีสีเหมือนกันหรือใกล้เคียงกัน เพื่อลบพื้นหลัง..." class="w-full px-4 py-2 rounded-xl border-2 border-slate-200 focus:border-pink-400 focus:outline-none text-sm bg-slate-50 focus:bg-white"></textarea>
+                </div>
+            </div>
+        </section>
+
+        <!-- 6. ปุ่มส่งคำตอบไปยัง Google Sheet -->
+        <div class="text-center pt-2">
+            <button type="button" id="submit-btn" onclick="submitToGoogleSheet()" class="w-full sm:w-auto bg-gradient-to-r from-pink-500 via-rose-500 to-amber-500 hover:from-pink-600 hover:to-amber-600 text-white font-bold text-lg px-10 py-4 rounded-full shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition flex items-center justify-center gap-3 mx-auto">
+                <span>🚀</span>
+                <span>ส่งภารกิจและบันทึกคะแนนลง Google Sheet</span>
+            </button>
+            <p class="text-xs text-slate-400 mt-2">ตรวจสอบชื่อ-สกุล และตอบคำถามให้ครบก่อนกดส่งนะจ๊ะ</p>
+        </div>
+
+    </main>
+
+    <!-- กล่องแจ้งเตือนแบบ Custom (แทน alert) -->
+    <div id="custom-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border-4 border-amber-200 text-center space-y-4 transform transition-all">
+            <div id="modal-icon" class="text-5xl">🎉</div>
+            <h4 id="modal-title" class="text-xl font-bold text-slate-800">แจ้งเตือน</h4>
+            <p id="modal-message" class="text-sm text-slate-600 leading-relaxed"></p>
+            <div id="modal-score-box" class="hidden bg-amber-50 border-2 border-amber-200 rounded-2xl p-3">
+                <span class="text-xs text-amber-700 block">คะแนนรวมที่ได้</span>
+                <span id="modal-final-score" class="text-3xl font-extrabold text-amber-600">10 / 10</span>
+            </div>
+            <button type="button" onclick="closeCustomModal()" class="w-full bg-slate-800 hover:bg-slate-700 text-white font-semibold py-2.5 rounded-xl transition">ตกลง</button>
+        </div>
+    </div>
+
+    <!-- Modal ตั้งค่าสำหรับครู (แสดง GS Code และช่องใส่ Web App URL) -->
+    <div id="teacher-modal" class="hidden fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border-2 border-slate-200 space-y-4 my-8">
+            <div class="flex items-center justify-between border-b pb-3">
+                <div class="flex items-center gap-2">
+                    <span class="text-2xl">👩‍🏫</span>
+                    <h4 class="text-lg font-bold text-slate-800">คู่มือเชื่อมต่อ Google Sheet (สำหรับคุณครู)</h4>
+                </div>
+                <button onclick="closeTeacherModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">✕</button>
+            </div>
+
+            <div class="space-y-3 text-xs sm:text-sm text-slate-600">
+                <p><strong>ขั้นตอนที่ 1:</strong> สร้าง Google Sheet ใหม่ แล้วไปที่เมนู <span class="bg-slate-100 px-1.5 py-0.5 rounded font-mono text-slate-800">ส่วนขยาย (Extensions) &gt; Apps Script</span></p>
+                <p><strong>ขั้นตอนที่ 2:</strong> คัดลอกโค้ดด้านล่างนี้ไปวางทับทั้งหมดในไฟล์ <code class="text-pink-600 font-bold">Code.gs</code> แล้วกดบันทึก (💾)</p>
+                
+                <!-- กล่องแสดงโค้ด GS -->
+                <div class="relative">
+                    <button type="button" onclick="copyGsCode()" class="absolute top-2 right-2 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow transition flex items-center gap-1">
+                        <span>📋</span> <span id="copy-btn-text">คัดลอก GS Code</span>
+                    </button>
+                    <pre id="gs-code-block" class="bg-slate-900 text-emerald-300 p-4 rounded-2xl text-xs overflow-x-auto max-h-48 font-mono leading-relaxed">function doPost(e) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  
+  // สร้างหัวตารางอัตโนมัติหากยังไม่มีข้อมูล
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow([
+      "วัน-เวลาที่ส่ง", 
+      "ชื่อ-สกุล", 
+      "ชั้น", 
+      "เลขที่", 
+      "คะแนนปฏิบัติจำลอง (4)", 
+      "คะแนนแบบทดสอบ (6)", 
+      "คะแนนรวม (10)", 
+      "Checklist ครบถ้วน", 
+      "ค่า Tolerance ที่ตอบ", 
+      "หน้าที่ Magic Wand ที่ตอบ"
+    ]);
+    sheet.getRange(1, 1, 1, 10).setFontWeight("bold").setBackground("#FFE5EC");
+  }
+
+  var data = JSON.parse(e.postData.contents);
+  
+  sheet.appendRow([
+    new Date(),
+    data.name,
+    data.classroom,
+    data.number,
+    data.studioScore,
+    data.quizScore,
+    data.totalScore,
+    data.checklistComplete,
+    data.toleranceAns,
+    data.functionAns
+  ]);
+
+  return ContentService.createTextOutput(JSON.stringify({ "status": "success" }))
+    .setMimeType(ContentService.MimeType.JSON);
+}</pre>
+                </div>
+
+                <p><strong>ขั้นตอนที่ 3:</strong> กดปุ่ม <strong>ทำให้ใช้งานได้ (Deploy) &gt; รายการใหม่ (New deployment)</strong> เลือกประเภทเป็น <strong>เว็บแอป (Web app)</strong> ตั้งค่าผู้มีสิทธิ์เข้าถึงเป็น <strong>"ทุกคน (Anyone)"</strong> แล้วคัดลอก <strong>Web App URL</strong> มาวางด้านล่างนี้:</p>
+
+                <div class="bg-amber-50 p-3 rounded-2xl border border-amber-200 space-y-2">
+                    <label class="block text-xs font-bold text-amber-900">วาง Google Apps Script Web App URL ที่นี่:</label>
+                    <div class="flex gap-2">
+                        <input type="url" id="gas-url-input" placeholder="https://script.google.com/macros/s/...../exec" class="flex-1 px-3 py-2 rounded-xl border border-amber-300 text-xs bg-white focus:outline-none">
+                        <button type="button" onclick="saveGasUrl()" class="bg-amber-500 hover:bg-amber-600 text-white font-bold px-4 py-2 rounded-xl text-xs transition shrink-0">บันทึก URL</button>
+                    </div>
+                    <p id="url-status" class="text-[11px] text-slate-500">หมายเหตุ: คุณครูสามารถนำ URL นี้ไปใส่ในตัวแปร <code class="font-mono text-pink-600">DEFAULT_GAS_URL</code> ในโค้ด HTML ได้เลยเพื่อให้นักเรียนไม่ต้องกรอกเอง</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 🟢 ตั้งค่า URL ของ Google Apps Script Web App ตรงนี้ (วางลิงก์ในเครื่องหมายคำพูด)
+        // =========================================================================
+        const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbxvVZVMvmFJXuhbeaB-xSZcZzBwvnVOwa_BwGeWIYhPFREY1nCq-wyUNpiPoZc2ovt6Eg/exec"; 
+
+        // ตัวแปรเก็บสถานะของห้องทดลอง Magic Wand Studio
+        let studioState = {
+            selectedPet: 'dog',
+            wandActive: false,
+            bgSelected: false,
+            bgDeleted: false,
+            destinationChosen: false,
+            scaled: false,
+            tolerance: 32
+        };
+
+        // ภาพ SVG สัตว์เลี้ยงน่ารักๆ (สร้างด้วยโค้ด ไม่พึ่งพาลิงก์ภายนอก)
+        const petSVGs = {
+            dog: `<svg viewBox="0 0 200 200" class="w-full h-full">
+                    <!-- หูตกน่ารัก -->
+                    <ellipse cx="45" cy="95" rx="22" ry="42" transform="rotate(20 45 95)" fill="#8D5524"/>
+                    <ellipse cx="155" cy="95" rx="22" ry="42" transform="rotate(-20 155 95)" fill="#8D5524"/>
+                    <!-- ใบหน้า -->
+                    <circle cx="100" cy="105" r="60" fill="#E0AC69"/>
+                    <!-- แถบสีขาวกลางหน้า -->
+                    <ellipse cx="100" cy="122" rx="35" ry="30" fill="#FFF3E0"/>
+                    <!-- ตาแป๋ว -->
+                    <circle cx="78" cy="92" r="9" fill="#2B2D42"/>
+                    <circle cx="75" cy="89" r="3" fill="#FFFFFF"/>
+                    <circle cx="122" cy="92" r="9" fill="#2B2D42"/>
+                    <circle cx="119" cy="89" r="3" fill="#FFFFFF"/>
+                    <!-- แก้มชมพู -->
+                    <ellipse cx="62" cy="108" rx="9" ry="5" fill="#FF8FAB" opacity="0.7"/>
+                    <ellipse cx="138" cy="108" rx="9" ry="5" fill="#FF8FAB" opacity="0.7"/>
+                    <!-- จมูกและปาก -->
+                    <ellipse cx="100" cy="112" rx="11" ry="8" fill="#2B2D42"/>
+                    <path d="M 88 125 Q 100 138 112 125" stroke="#2B2D42" stroke-width="4" fill="none" stroke-linecap="round"/>
+                    <!-- ลิ้นแลบ -->
+                    <path d="M 94 129 Q 100 144 106 129" fill="#FF5D8F"/>
+                    <!-- ปลอกคอ -->
+                    <rect x="65" y="158" width="70" height="14" rx="7" fill="#EF476F"/>
+                    <circle cx="100" cy="168" r="8" fill="#FFD166"/>
+                  </svg>`,
+            cat: `<svg viewBox="0 0 200 200" class="w-full h-full">
+                    <!-- หูแมวสามเหลี่ยม -->
+                    <polygon points="42,85 52,25 92,65" fill="#F4A261"/>
+                    <polygon points="50,78 56,38 82,64" fill="#FFCAD4"/>
+                    <polygon points="158,85 148,25 108,65" fill="#F4A261"/>
+                    <polygon points="150,78 144,38 118,64" fill="#FFCAD4"/>
+                    <!-- ใบหน้า -->
+                    <ellipse cx="100" cy="108" rx="64" ry="54" fill="#F4A261"/>
+                    <!-- ลายหน้าผาก -->
+                    <rect x="96" y="56" width="8" height="16" rx="4" fill="#E76F51"/>
+                    <rect x="83" y="60" width="6" height="12" rx="3" fill="#E76F51"/>
+                    <rect x="111" y="60" width="6" height="12" rx="3" fill="#E76F51"/>
+                    <!-- ตาโต -->
+                    <circle cx="75" cy="102" r="10" fill="#264653"/>
+                    <circle cx="72" cy="99" r="3.5" fill="#FFFFFF"/>
+                    <circle cx="125" cy="102" r="10" fill="#264653"/>
+                    <circle cx="122" cy="99" r="3.5" fill="#FFFFFF"/>
+                    <!-- จมูกและปากแมว -->
+                    <polygon points="94,114 106,114 100,121" fill="#FF758F"/>
+                    <path d="M 86 125 Q 93 132 100 123 Q 107 132 114 125" stroke="#264653" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+                    <!-- หนวดแมว -->
+                    <line x1="25" y1="108" x2="55" y2="112" stroke="#264653" stroke-width="2.5" stroke-linecap="round"/>
+                    <line x1="25" y1="122" x2="55" y2="120" stroke="#264653" stroke-width="2.5" stroke-linecap="round"/>
+                    <line x1="145" y1="112" x2="175" y2="108" stroke="#264653" stroke-width="2.5" stroke-linecap="round"/>
+                    <line x1="145" y1="120" x2="175" y2="122" stroke="#264653" stroke-width="2.5" stroke-linecap="round"/>
+                    <!-- กระดิ่ง -->
+                    <rect x="65" y="156" width="70" height="12" rx="6" fill="#2A9D8F"/>
+                    <circle cx="100" cy="166" r="8" fill="#E9C46A"/>
+                  </svg>`,
+            bunny: `<svg viewBox="0 0 200 200" class="w-full h-full">
+                    <!-- หูกระต่ายยาว -->
+                    <ellipse cx="72" cy="52" rx="16" ry="46" transform="rotate(-10 72 52)" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="3"/>
+                    <ellipse cx="72" cy="54" rx="8" ry="34" transform="rotate(-10 72 54)" fill="#FFB5A7"/>
+                    <ellipse cx="128" cy="52" rx="16" ry="46" transform="rotate(10 128 52)" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="3"/>
+                    <ellipse cx="128" cy="54" rx="8" ry="34" transform="rotate(10 128 54)" fill="#FFB5A7"/>
+                    <!-- ใบหน้า -->
+                    <ellipse cx="100" cy="120" rx="58" ry="48" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="3"/>
+                    <!-- ตา -->
+                    <circle cx="76" cy="112" r="8" fill="#3D405B"/>
+                    <circle cx="74" cy="109" r="3" fill="#FFFFFF"/>
+                    <circle cx="124" cy="112" r="8" fill="#3D405B"/>
+                    <circle cx="122" cy="109" r="3" fill="#FFFFFF"/>
+                    <!-- แก้ม -->
+                    <circle cx="60" cy="126" r="9" fill="#FFC8DD"/>
+                    <circle cx="140" cy="126" r="9" fill="#FFC8DD"/>
+                    <!-- จมูกและฟันกระต่าย -->
+                    <ellipse cx="100" cy="124" rx="7" ry="5" fill="#FF8FAB"/>
+                    <rect x="94" y="131" width="5" height="9" rx="2" fill="#FFFFFF" stroke="#3D405B" stroke-width="1.5"/>
+                    <rect x="101" y="131" width="5" height="9" rx="2" fill="#FFFFFF" stroke="#3D405B" stroke-width="1.5"/>
+                    <!-- โบว์ -->
+                    <polygon points="82,168 100,160 100,176" fill="#FF70A6"/>
+                    <polygon points="118,168 100,160 100,176" fill="#FF70A6"/>
+                    <circle cx="100" cy="168" r="5" fill="#FF9770"/>
+                  </svg>`
+        };
+
+        // ฉากหลังสถานที่ท่องเที่ยวแบบ SVG/Gradient
+        const destinations = {
+            beach: `<div class="w-full h-full bg-gradient-to-b from-sky-400 via-sky-200 to-amber-200 relative overflow-hidden">
+                        <div class="absolute top-6 right-8 w-14 h-14 bg-yellow-300 rounded-full shadow-lg shadow-yellow-200"></div>
+                        <div class="absolute bottom-16 inset-x-0 h-16 bg-cyan-500/80"></div>
+                        <div class="absolute bottom-0 inset-x-0 h-20 bg-amber-300 rounded-t-[50%]"></div>
+                        <div class="absolute bottom-8 left-6 text-5xl">🌴</div>
+                        <div class="absolute bottom-6 right-6 text-4xl">⛱️</div>
+                    </div>`,
+            mountain: `<div class="w-full h-full bg-gradient-to-b from-indigo-300 via-sky-200 to-emerald-200 relative overflow-hidden">
+                        <div class="absolute top-6 left-10 text-3xl opacity-80">☁️</div>
+                        <div class="absolute top-10 right-12 text-4xl opacity-80">☁️</div>
+                        <svg viewBox="0 0 400 200" class="absolute bottom-0 w-full h-44" preserveAspectRatio="none">
+                            <polygon points="0,200 110,40 230,200" fill="#52B788"/>
+                            <polygon points="150,200 280,20 400,200" fill="#40916C"/>
+                            <polygon points="280,20 250,63 270,58 280,70 292,56 310,63" fill="#FFFFFF"/>
+                        </svg>
+                        <div class="absolute bottom-3 left-8 text-4xl">⛺</div>
+                        <div class="absolute bottom-3 right-8 text-4xl">🌲</div>
+                    </div>`,
+            park: `<div class="w-full h-full bg-gradient-to-b from-pink-200 via-purple-100 to-emerald-300 relative overflow-hidden">
+                        <div class="absolute top-8 left-8 text-6xl opacity-90">🎡</div>
+                        <div class="absolute top-12 right-8 text-5xl opacity-90">🎢</div>
+                        <div class="absolute bottom-0 inset-x-0 h-16 bg-emerald-400"></div>
+                        <div class="absolute bottom-4 left-10 text-3xl">🎈</div>
+                        <div class="absolute bottom-4 right-12 text-3xl">🎠</div>
+                    </div>`,
+            space: `<div class="w-full h-full bg-gradient-to-b from-slate-950 via-indigo-950 to-purple-900 relative overflow-hidden">
+                        <div class="absolute top-6 left-8 text-2xl">✨</div>
+                        <div class="absolute top-12 right-12 text-4xl">🪐</div>
+                        <div class="absolute bottom-10 left-10 text-3xl">🚀</div>
+                        <div class="absolute top-20 left-1/3 text-xl">⭐</div>
+                        <div class="absolute bottom-6 right-8 text-4xl">🌕</div>
+                    </div>`
+        };
+
+        // เริ่มต้นเมื่อโหลดหน้าเว็บ
+        window.onload = function() {
+            renderPet();
+            // โหลด URL ที่เคยบันทึกไว้ในเบราว์เซอร์ (ถ้ามี)
+            const savedUrl = localStorage.getItem('magic_wand_gas_url') || DEFAULT_GAS_URL;
+            if (savedUrl) {
+                document.getElementById('gas-url-input').value = savedUrl;
+            }
+        };
+
+        // แสดงรูปสัตว์เลี้ยงตามที่เลือก
+        function renderPet() {
+            document.getElementById('pet-svg-box').innerHTML = petSVGs[studioState.selectedPet];
+        }
+
+        // เปลี่ยนตัวละครสัตว์เลี้ยง
+        function selectPet(petType) {
+            studioState.selectedPet = petType;
+            renderPet();
+            document.querySelectorAll('.pet-btn').forEach(btn => {
+                if (btn.dataset.pet === petType) {
+                    btn.className = "pet-btn bg-pink-500 text-white px-2.5 py-1 rounded-lg text-sm font-medium transition ring-2 ring-white";
+                } else {
+                    btn.className = "pet-btn bg-slate-700 hover:bg-slate-600 text-slate-200 px-2.5 py-1 rounded-lg text-sm font-medium transition";
+                }
+            });
+        }
+
+        // เปิดใช้งานคฑาวิเศษ (Magic Wand)
+        function activateWand() {
+            if (studioState.bgDeleted) return;
+            studioState.wandActive = true;
+            const canvas = document.getElementById('studio-canvas');
+            canvas.classList.add('wand-cursor', 'ring-4', 'ring-amber-400');
+            document.getElementById('guide-text').innerHTML = '🪄 <strong>ขั้นที่ 2:</strong> คลิกที่พื้นที่สีฟ้าด้านหลังสัตว์เลี้ยงเพื่อเลือกพื้นหลัง!';
+        }
+
+        // คลิกที่พื้นหลังบน Canvas
+        function clickCanvasBackground() {
+            if (!studioState.wandActive || studioState.bgDeleted) {
+                if (!studioState.wandActive && !studioState.bgDeleted) {
+                    document.getElementById('guide-text').innerHTML = '⚠️ อย่าลืมกดเลือกเครื่องมือ <strong>Magic Wand (W)</strong> ก่อนนะ!';
+                }
+                return;
+            }
+            studioState.bgSelected = true;
+            document.getElementById('selection-border').classList.remove('hidden');
+            document.getElementById('btn-delete').disabled = false;
+            document.getElementById('guide-text').innerHTML = '✨ เยี่ยม! เกิดเส้นประแล้ว กดปุ่ม <strong>Delete ลบพื้นหลัง</strong> ด้านบนได้เลย';
+            calculateScore();
+        }
+
+        // กดลบพื้นหลัง (Delete)
+        function deleteBackground() {
+            if (!studioState.bgSelected) return;
+            studioState.bgDeleted = true;
+            studioState.wandActive = false;
+
+            const canvas = document.getElementById('studio-canvas');
+            canvas.classList.remove('bg-sky-200', 'wand-cursor', 'ring-4', 'ring-amber-400');
+            canvas.classList.add('checkerboard');
+            document.getElementById('selection-border').classList.add('hidden');
+            document.getElementById('btn-delete').disabled = true;
+
+            // ปลดล็อกปุ่มเลือกสถานที่ท่องเที่ยวและตัวปรับขนาด
+            document.querySelectorAll('.dest-btn').forEach(btn => btn.disabled = false);
+            document.getElementById('pet-scale-slider').disabled = false;
+
+            document.getElementById('guide-text').innerHTML = '🎉 ลบพื้นหลังสำเร็จ! <strong>ขั้นที่ 3:</strong> เลือกสถานที่ท่องเที่ยวทางขวามือเลย';
+            calculateScore();
+        }
+
+        // เลือกสถานที่ท่องเที่ยว (วาร์ป)
+        function selectDestination(destKey) {
+            if (!studioState.bgDeleted) return;
+            studioState.destinationChosen = true;
+            const destBg = document.getElementById('destination-bg');
+            destBg.innerHTML = destinations[destKey];
+            destBg.classList.remove('opacity-0');
+            destBg.classList.add('opacity-100');
+
+            document.getElementById('guide-text').innerHTML = '🚀 วาร์ปสำเร็จ! ลองปรับขนาดสัตว์เลี้ยงด้วยแถบ <strong>Ctrl + T</strong> ด้านขวา';
+            calculateScore();
+        }
+
+        // ปรับขนาดสัตว์เลี้ยง (Ctrl + T)
+        function scalePet(val) {
+            studioState.scaled = true;
+            document.getElementById('scale-label').textContent = val + '%';
+            document.getElementById('pet-container').style.transform = `scale(${val / 100})`;
+            document.getElementById('guide-text').innerHTML = '🌟 ยอดเยี่ยมมาก! ภารกิจห้องทดลองสำเร็จครบ 4 คะแนนแล้ว!';
+            calculateScore();
+        }
+
+        // ปรับค่า Tolerance ในห้องทดลอง (ซิงค์กับช่องตอบคำถามด้านล่างอัตโนมัติเพื่อความสะดวก)
+        function updateTolerance(val) {
+            studioState.tolerance = val;
+            document.getElementById('tolerance-val').textContent = val;
+            const ansInput = document.getElementById('ans-tolerance');
+            if (!ansInput.value) {
+                ansInput.placeholder = `เช่น ${val}`;
+            }
+        }
+
+        // รีเซ็ตห้องทดลอง
+        function resetStudio(e) {
+            if (e) e.stopPropagation();
+            studioState.wandActive = false;
+            studioState.bgSelected = false;
+            studioState.bgDeleted = false;
+            studioState.destinationChosen = false;
+            studioState.scaled = false;
+
+            const canvas = document.getElementById('studio-canvas');
+            canvas.className = "relative w-full h-64 sm:h-72 rounded-2xl overflow-hidden border-4 border-slate-300 shadow-inner transition-all duration-300 flex items-center justify-center select-none bg-sky-200";
+            document.getElementById('selection-border').classList.add('hidden');
+            document.getElementById('destination-bg').classList.add('opacity-0');
+            document.getElementById('btn-delete').disabled = true;
+            document.querySelectorAll('.dest-btn').forEach(btn => btn.disabled = true);
+            const slider = document.getElementById('pet-scale-slider');
+            slider.disabled = true;
+            slider.value = 100;
+            document.getElementById('scale-label').textContent = '100%';
+            document.getElementById('pet-container').style.transform = 'scale(1)';
+            document.getElementById('guide-text').innerHTML = '👉 ขั้นที่ 1: คลิกปุ่ม <strong>Magic Wand (W)</strong> ด้านบน';
+            calculateScore();
+        }
+
+        // คำนวณคะแนนรวมแบบเรียลไทม์ (ห้องทดลอง 4 คะแนน + แบบทดสอบ 6 คะแนน = 10 คะแนน)
+        function calculateScore() {
+            // 1. คะแนนห้องทดลอง (สูงสุด 4 คะแนน)
+            let studioScore = 0;
+            if (studioState.bgSelected) studioScore += 1;
+            if (studioState.bgDeleted) studioScore += 1;
+            if (studioState.destinationChosen) studioScore += 1;
+            if (studioState.scaled) studioScore += 1;
+
+            const studioBadge = document.getElementById('studio-badge');
+            if (studioScore === 4) {
+                studioBadge.textContent = `สำเร็จครบถ้วน! (4/4 คะแนน)`;
+                studioBadge.className = "bg-emerald-100 text-emerald-700 text-xs font-bold px-3 py-1 rounded-full";
+            } else {
+                studioBadge.textContent = `กำลังดำเนินการ (${studioScore}/4 คะแนน)`;
+                studioBadge.className = "bg-purple-100 text-purple-700 text-xs font-bold px-3 py-1 rounded-full";
+            }
+
+            // 2. คะแนนแบบทดสอบปรนัย 6 ข้อ (ข้อละ 1 คะแนน)
+            let quizScore = 0;
+            for (let i = 1; i <= 6; i++) {
+                const selected = document.querySelector(`input[name="q${i}"]:checked`);
+                if (selected && selected.value === 'correct') {
+                    quizScore += 1;
+                }
+            }
+            document.getElementById('quiz-badge').textContent = `คะแนนส่วนนี้: ${quizScore} / 6`;
+
+            // อัปเดตคะแนนรวมบนแถบด้านบน
+            const total = studioScore + quizScore;
+            document.getElementById('live-score').textContent = total;
+
+            return { studioScore, quizScore, totalScore: total };
+        }
+
+        // ส่งข้อมูลไปยัง Google Sheet
+        async function submitToGoogleSheet() {
+            const name = document.getElementById('student-name').value.trim();
+            const classroom = document.getElementById('student-class').value;
+            const number = document.getElementById('student-number').value.trim();
+            const toleranceAns = document.getElementById('ans-tolerance').value.trim();
+            const functionAns = document.getElementById('ans-function').value.trim();
+
+            // ตรวจสอบข้อมูลจำเป็น
+            if (!name || !classroom || !number) {
+                showModal('⚠️', 'กรอกข้อมูลยังไม่ครบนะจ๊ะ', 'กรุณากรอก ชื่อ-สกุล ชั้น และเลขที่ ให้เรียบร้อยก่อนส่งงานครับ');
+                return;
+            }
+
+            // ตรวจสอบว่าทำแบบทดสอบครบ 6 ข้อหรือยัง
+            for (let i = 1; i <= 6; i++) {
+                if (!document.querySelector(`input[name="q${i}"]:checked`)) {
+                    showModal('🤔', 'ยังตอบคำถามไม่ครบ!', `กรุณาเลือกคำตอบในด่านที่ 2 ข้อที่ ${i} ให้ครบทุกข้อก่อนส่งนะครับ`);
+                    return;
+                }
+            }
+
+            if (!toleranceAns || !functionAns) {
+                showModal('📝', 'อย่าลืมบันทึกการค้นพบ!', 'กรุณาตอบคำถามท้ายใบงานทั้ง 2 ข้อในกล่อง "บันทึกการค้นพบหลังทำภารกิจ" ด้วยนะครับ');
+                return;
+            }
+
+            const scores = calculateScore();
+            const chk1 = document.getElementById('chk-1').checked;
+            const chk2 = document.getElementById('chk-2').checked;
+            const chk3 = document.getElementById('chk-3').checked;
+            const checklistComplete = (chk1 && chk2 && chk3) ? "ครบทั้ง 3 ข้อ" : "ยังไม่ครบ";
+
+            const payload = {
+                name: name,
+                classroom: classroom,
+                number: number,
+                studioScore: scores.studioScore,
+                quizScore: scores.quizScore,
+                totalScore: scores.totalScore,
+                checklistComplete: checklistComplete,
+                toleranceAns: toleranceAns,
+                functionAns: functionAns
+            };
+
+            const gasUrl = localStorage.getItem('magic_wand_gas_url') || DEFAULT_GAS_URL;
+            const submitBtn = document.getElementById('submit-btn');
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<span>⏳</span><span>กำลังส่งข้อมูลภารกิจ...</span>';
+
+            // หากยังไม่ได้ตั้งค่า URL ของ Google Apps Script ให้แสดงโหมดพรีวิวคะแนนทันที
+            if (!gasUrl) {
+                setTimeout(() => {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = '<span>🚀</span><span>ส่งภารกิจและบันทึกคะแนนลง Google Sheet</span>';
+                    triggerConfetti();
+                    showModal(
+                        '🎉',
+                        `บันทึกภารกิจของ ${name} (${classroom} เลขที่ ${number}) เรียบร้อย! (หมายเหตุ: คุณครูยังไม่ได้เชื่อมต่อลิงก์ Google Sheet ระบบจึงแสดงผลคะแนนบนหน้าจอให้ตรวจสอบก่อน)`,
+                        '',
+                        `${scores.totalScore} / 10`
+                    );
+                }, 600);
+                return;
+            }
+
+            // ส่งข้อมูลจริงไปยัง Google Apps Script (ใช้ mode: 'no-cors' เพื่อป้องกันปัญหา CORS ของ GAS)
+            try {
+                await fetch(gasUrl, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                triggerConfetti();
+                showModal(
+                    '🏆',
+                    `เย้! ส่งภารกิจของ ${name} (${classroom} เลขที่ ${number}) บันทึกลง Google Sheet เรียบร้อยแล้ว!`,
+                    '',
+                    `${scores.totalScore} / 10`
+                );
+            } catch (error) {
+                showModal('❌', 'เกิดข้อผิดพลาดในการส่งข้อมูล', 'ไม่สามารถเชื่อมต่อ Google Sheet ได้ กรุณาตรวจสอบอินเทอร์เน็ตหรือแจ้งคุณครูผู้สอน');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<span>🚀</span><span>ส่งภารกิจและบันทึกคะแนนลง Google Sheet</span>';
+            }
+        }
+
+        // ฟังก์ชันจัดการ Modal แจ้งเตือน
+        function showModal(icon, title, message, scoreText = '') {
+            document.getElementById('modal-icon').textContent = icon;
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-message').textContent = message;
+            
+            const scoreBox = document.getElementById('modal-score-box');
+            if (scoreText) {
+                scoreBox.classList.remove('hidden');
+                document.getElementById('modal-final-score').textContent = scoreText;
+            } else {
+                scoreBox.classList.add('hidden');
+            }
+            document.getElementById('custom-modal').classList.remove('hidden');
+        }
+
+        function closeCustomModal() {
+            document.getElementById('custom-modal').classList.add('hidden');
+        }
+
+        // ฟังก์ชันจัดการ Modal สำหรับครู
+        function openTeacherModal() {
+            document.getElementById('teacher-modal').classList.remove('hidden');
+        }
+
+        function closeTeacherModal() {
+            document.getElementById('teacher-modal').classList.add('hidden');
+        }
+
+        function copyGsCode() {
+            const codeText = document.getElementById('gs-code-block').innerText;
+            const tempTextarea = document.createElement('textarea');
+            tempTextarea.value = codeText;
+            document.body.appendChild(tempTextarea);
+            tempTextarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempTextarea);
+
+            const copyBtnText = document.getElementById('copy-btn-text');
+            copyBtnText.textContent = 'คัดลอกสำเร็จแล้ว!';
+            setTimeout(() => {
+                copyBtnText.textContent = 'คัดลอก GS Code';
+            }, 2500);
+        }
+
+        function saveGasUrl() {
+            const url = document.getElementById('gas-url-input').value.trim();
+            localStorage.setItem('magic_wand_gas_url', url);
+            const statusEl = document.getElementById('url-status');
+            statusEl.textContent = url ? '✅ บันทึก Web App URL ลงในเครื่องนี้เรียบร้อยแล้ว!' : '⚠️ ล้างค่า URL เรียบร้อยแล้ว';
+            statusEl.className = 'text-xs font-bold text-emerald-600';
+        }
+
+        function triggerConfetti() {
+            if (typeof confetti === 'function') {
+                confetti({
+                    particleCount: 90,
+                    spread: 70,
+                    origin: { y: 0.6 }
+                });
+            }
+        }
+    </script>
+</body>
+</html>
